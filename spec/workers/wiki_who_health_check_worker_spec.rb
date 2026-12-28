@@ -9,7 +9,9 @@ describe WikiWhoHealthCheckWorker do
     'https://wikiwho-rs.wmcloud.org/en/whocolor/v1.0.0-beta/Meeting_at_Night/744563761/'
   end
   let(:request) { stub_request(:get, url).with(query: { origin: '*', since: '2013-10-01' }) }
-  let(:highlight) { '<span class="editor-token token-editor-123" id="token-1">Night</span>' }
+  let(:highlight) do
+    '<p><span class="editor-token token-editor-123" id="token-1">Night</span></p>'
+  end
   let(:result) do
     { success: true, rev_id: 744_563_761, extended_html: highlight,
       tokens: [[0, 'the', 1, [], [], '456', 0], [0, 'night', 2, [], [], '123', 0]] }
@@ -81,6 +83,33 @@ describe WikiWhoHealthCheckWorker do
   it 'rejects a successful response for a different revision' do
     request.to_return(body: result.merge(rev_id: 123).to_json)
     expect { worker.perform }.to raise_error(described_class::CheckFailed, /revision/)
+  end
+
+  it 'rejects a highlight confined to a hidden short description' do
+    html = %(<div class="shortdescription" style="display:none">#{highlight}</div>)
+    request.to_return(body: result.merge(extended_html: html + '<p>Night</p>').to_json)
+    expect { worker.perform }.to raise_error(described_class::CheckFailed, /highlights/)
+  end
+
+  it 'rejects a highlight inside a hidden element' do
+    html = "<section hidden>#{highlight}</section><p>Night</p>"
+    request.to_return(body: result.merge(extended_html: html).to_json)
+    expect { worker.perform }.to raise_error(described_class::CheckFailed, /highlights/)
+  end
+
+  it 'accepts highlighted prose alongside a hidden description' do
+    description = highlight.sub('123', '456').sub('token-1', 'token-0').sub('Night', 'The')
+    html = %(<div class="shortdescription">#{description}</div>#{highlight})
+    request.to_return(body: result.merge(extended_html: html).to_json)
+    worker.perform
+    expect(request).to have_been_requested.once
+  end
+
+  it 'rejects punctuation as the only highlighted text' do
+    html = highlight.sub('Night', '"')
+    result[:tokens][1][1] = '"'
+    request.to_return(body: result.merge(extended_html: html).to_json)
+    expect { worker.perform }.to raise_error(described_class::CheckFailed, /highlights/)
   end
 
   it 'rejects an editor span with no text' do

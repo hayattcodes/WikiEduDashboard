@@ -53,10 +53,15 @@ class WikiWhoHealthCheckWorker
     tokens = result['tokens']
     return false unless html.is_a?(String) && tokens.is_a?(Array)
 
+    # This revision has attributed prose. Hidden descriptions and punctuation
+    # alone would leave the article looking unhighlighted.
+    article = Nokogiri::HTML.fragment(html)
+    article.css('.shortdescription, [hidden]').remove
+
     # A span's token-N points to tokens[N], where element 5 is the editor ID.
-    Nokogiri::HTML.fragment(html).css('span.editor-token').any? do |span|
+    article.css('p span.editor-token').any? do |span|
       index = span['id'].to_s[/\Atoken-(\d+)\z/, 1]
-      next false unless index && span.text.present?
+      next false unless index && span.text.match?(/[[:alpha:]]/)
       token = tokens[index.to_i]
       editor = span['class'][/\Aeditor-token token-editor-(\d+)\z/, 1]
       editor && token.is_a?(Array) && token[5] == editor
