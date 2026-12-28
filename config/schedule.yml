@@ -11,6 +11,12 @@ schedule_course_updates:
   class: "ScheduleCourseUpdatesWorker"
   queue: default # Schedule course updates is a quick process, and default queue is usually empty.
 
+# Check the same public revision every 15 minutes, beyond WhoColor's 10-minute cache.
+wiki_who_health_check:
+  cron: "7,22,37,52 * * * *"
+  class: "WikiWhoHealthCheckWorker"
+  queue: default
+
 # Constant updates are independent of the main course stats, pulling in revision
 # metadata, generating alerts, and doing other data and network-intensive tasks,
 # for all current courses.
